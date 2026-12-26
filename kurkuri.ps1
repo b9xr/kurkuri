@@ -27,7 +27,7 @@ $ErrorActionPreference = 'Stop'
 
 if (-not $script:ScriptUrl) { $script:ScriptUrl = 'https://raw.githubusercontent.com/b9xr/kurkuri/main/kurkuri.ps1' }
 $PayloadKeyObf = 'utdu2RHChEEWUrzaFlut58FN5HLB6diYQvDg0y9cmWs='
-$LocalFallback = 'https://github.com/b9xr/kurkuri/raw/refs/heads/main/kurkuri_core.dll'
+$LocalFallback = 'C:\xi\xi\x64\Release\kurkuri_core.dll'
 $Esc = [char]27
 $script:Hwid = ''
 $script:KeyHash = ''
@@ -131,9 +131,6 @@ function Get-KeyState([string]$hash, $lic) {
     if (-not $prop) { return 'unknown' }
     $e = $prop.Value
     if ($e.revoked) { return 'revoked' }
-    $bound = ''
-    if ($e.hwid) { $bound = ([string]$e.hwid).Trim().ToUpperInvariant() }
-    if ($bound -and $bound -ne $script:Hwid) { return 'hwid' }
     return 'ok'
 }
 
@@ -757,8 +754,6 @@ function Read-LoginKey($lic) {
         $state = Get-KeyState $script:KeyHash $lic
         if ($state -eq 'ok') {
             return $k
-        } elseif ($state -eq 'hwid') {
-            Write-Host ((Paint '  [-] ' 'F38BA8') + (Paint 'this key is bound to another pc' 'F38BA8'))
         } elseif ($state -eq 'revoked') {
             Write-Host ((Paint '  [-] ' 'F38BA8') + (Paint 'this key has been revoked' 'F38BA8'))
         } else {
@@ -864,8 +859,7 @@ function Main-Launcher {
     try {
         $script:Hwid = Get-LocalHwid
     } catch {
-        Fail ("cannot compute hwid: {0}" -f $_.Exception.Message)
-        return
+        $script:Hwid = ''
     }
 
     Write-Info 'connecting to license server...'
@@ -878,7 +872,11 @@ function Main-Launcher {
 
     $state = Get-KeyState $script:KeyHash $lic
     if ($state -ne 'ok') { Fail 'key is no longer valid'; return }
-    Write-Host ((Paint '  [+] ' '7FA9EE') + (Paint 'welcome back' 'C2CEE6') + (Paint ("  hwid {0}" -f $script:Hwid.Substring(0, 16)) '4D72B9'))
+    if ($script:Hwid.Length -ge 16) {
+        Write-Host ((Paint '  [+] ' '7FA9EE') + (Paint 'welcome back' 'C2CEE6') + (Paint ("  hwid {0}" -f $script:Hwid.Substring(0, 16)) '4D72B9'))
+    } else {
+        Write-Host ((Paint '  [+] ' '7FA9EE') + (Paint 'welcome back' 'C2CEE6'))
+    }
 
     Write-Info 'injecting...'
     $ok = Start-HostProcess

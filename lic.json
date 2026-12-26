@@ -1,9 +1,13 @@
 {
  "keys": {
+  "b6f02eca8a5d22b245a3898df24aea75c83ada7f4e3b88e14b3454823da5fa6a": {
+   "hwid": "",
+   "revoked": false
+  },
   "c4d15d7a0df0dd897105fe25e684b5d9f474216b296eda38a5ec36852f5b20fc": {
-   "hwid": "4AC4AF4F3E60B499E3396C0A26B2BB056F9EE1D88B08C57BF0D7A5234A04AF65",
+   "hwid": "",
    "revoked": false
   }
  },
- "updated": 1798261596
+ "updated": 1798263519
 }
