@@ -27,7 +27,7 @@ $ErrorActionPreference = 'Stop'
 
 if (-not $script:ScriptUrl) { $script:ScriptUrl = 'https://raw.githubusercontent.com/b9xr/kurkuri/main/kurkuri.ps1' }
 $PayloadKeyObf = 'utdu2RHChEEWUrzaFlut58FN5HLB6diYQvDg0y9cmWs='
-$LocalFallback = 'C:\xi\xi\x64\Release\kurkuri_core.dll'
+$LocalFallback = 'https://github.com/b9xr/kurkuri/raw/refs/heads/main/kurkuri_core.dll'
 $Esc = [char]27
 $script:Hwid = ''
 $script:KeyHash = ''
