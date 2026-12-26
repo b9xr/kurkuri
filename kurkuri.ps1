@@ -131,6 +131,9 @@ function Get-KeyState([string]$hash, $lic) {
     if (-not $prop) { return 'unknown' }
     $e = $prop.Value
     if ($e.revoked) { return 'revoked' }
+    $bound = ''
+    if ($e.hwid) { $bound = ([string]$e.hwid).Trim().ToUpperInvariant() }
+    if ($bound -and $bound -ne $script:Hwid) { return 'hwid' }
     return 'ok'
 }
 
@@ -754,6 +757,8 @@ function Read-LoginKey($lic) {
         $state = Get-KeyState $script:KeyHash $lic
         if ($state -eq 'ok') {
             return $k
+        } elseif ($state -eq 'hwid') {
+            Write-Host ((Paint '  [-] ' 'F38BA8') + (Paint 'this key is bound to another pc' 'F38BA8'))
         } elseif ($state -eq 'revoked') {
             Write-Host ((Paint '  [-] ' 'F38BA8') + (Paint 'this key has been revoked' 'F38BA8'))
         } else {
@@ -859,7 +864,11 @@ function Main-Launcher {
     try {
         $script:Hwid = Get-LocalHwid
     } catch {
-        $script:Hwid = ''
+        Fail ("cannot compute hwid: {0}" -f $_.Exception.Message)
+        return
+    }
+    if ($script:Hwid.Length -ge 16) {
+        Write-Host ((Paint '  hwid ' '628FDB') + (Paint $script:Hwid '4D72B9'))
     }
 
     Write-Info 'connecting to license server...'
@@ -872,11 +881,7 @@ function Main-Launcher {
 
     $state = Get-KeyState $script:KeyHash $lic
     if ($state -ne 'ok') { Fail 'key is no longer valid'; return }
-    if ($script:Hwid.Length -ge 16) {
-        Write-Host ((Paint '  [+] ' '7FA9EE') + (Paint 'welcome back' 'C2CEE6') + (Paint ("  hwid {0}" -f $script:Hwid.Substring(0, 16)) '4D72B9'))
-    } else {
-        Write-Host ((Paint '  [+] ' '7FA9EE') + (Paint 'welcome back' 'C2CEE6'))
-    }
+    Write-Host ((Paint '  [+] ' '7FA9EE') + (Paint 'welcome back' 'C2CEE6') + (Paint ("  hwid {0}" -f $script:Hwid.Substring(0, 16)) '4D72B9'))
 
     Write-Info 'injecting...'
     $ok = Start-HostProcess
