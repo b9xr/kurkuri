@@ -774,6 +774,7 @@ function Fail([string]$m) {
 }
 
 function Host-Main {
+    try { $script:Hwid = Get-LocalHwid } catch { }
     $keyHash = [string]$env:Z2
     $licUrl = [string]$env:Z3
     $payloadUrl = [string]$env:Z4
