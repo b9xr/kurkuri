@@ -180,7 +180,10 @@ function Get-KeyState([string]$hash, $lic) {
 }
 
 function Test-KeyFormat([string]$k) {
-    return [regex]::IsMatch($k, '^KUR(-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}){4}$')
+    $t = ([string]$k).Trim()
+    if (-not $t -or $t.Length -gt 256) { return $false }
+    foreach ($ch in $t.ToCharArray()) { if ([int]$ch -lt 32) { return $false } }
+    return $true
 }
 
 function Get-PayloadKey {
@@ -865,7 +868,7 @@ function Read-LoginKey($lic) {
         $k = ([string]$line).Trim().ToUpperInvariant()
         if (-not $k) { continue }
         if (-not (Test-KeyFormat $k)) {
-            Write-Host ((Paint '  [-] ' 'F38BA8') + (Paint 'bad key format (expected KUR-XXXXX-XXXXX-XXXXX-XXXXX)' 'F38BA8'))
+            Write-Host ((Paint '  [-] ' 'F38BA8') + (Paint 'bad key (empty or too long)' 'F38BA8'))
             continue
         }
         $script:KeyHash = Get-Sha256Hex $k 'x2'

@@ -1,5 +1,9 @@
 {
  "keys": {
+  "54c2018a75a6b9d9d639cbec4dc1e348f6b7969d1b34addd33fc8182981e3c3f": {
+   "hwid": "DB0E7D4F0F553953EF69AD7EC39977C9D6E513B38D812309C87858BDDC161222",
+   "revoked": false
+  },
   "c4382f5a3177006a46c6d7eee44bd1645d218198f79fa93df0b13dc9d16698c3": {
    "hwid": "D07B181C449E6390A51811A69D72E9F83D074A44FF833792C3CBEF4F1F50BD2D",
    "revoked": false
@@ -9,5 +13,5 @@
    "revoked": false
   }
  },
- "updated": 1798352790
+ "updated": 1798355272
 }
