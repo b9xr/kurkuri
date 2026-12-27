@@ -493,20 +493,55 @@ function Remove-PsHistoryTraces {
     try {
         $histFiles += @(Get-ChildItem -LiteralPath (Join-Path $env:APPDATA 'Microsoft\Windows\PowerShell\PSReadLine') -Filter '*.txt' -File -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
     } catch { }
+    $seen = @{}
     foreach ($f in $histFiles) {
-        if (-not (Test-Path -LiteralPath $f)) { continue }
+        if (-not $f) { continue }
+        $full = [string]$f
+        try { $full = [IO.Path]::GetFullPath($full) } catch { }
+        $key = $full.ToLowerInvariant()
+        if ($seen.ContainsKey($key)) { continue }
+        $seen[$key] = $true
+        if (-not (Test-Path -LiteralPath $full)) { continue }
+        $fs = $null
         try {
-            $lines = @([IO.File]::ReadAllLines($f))
-            $kept = @($lines | Where-Object {
-                if ($_ -match $script:ScrubLinePattern) { return $false }
-                if ($_.Length -gt 500) { return $false }
-                if ($_ -match '(?i)frombase64string|scriptblock\]::create|::utf8\.getstring|downloadstring|-bxor\b|\[char\[\]\]') { return $false }
-                return $true
-            })
-            if ($kept.Count -ne $lines.Count) {
-                [IO.File]::WriteAllLines($f, [string[]]$kept, (New-Object System.Text.UTF8Encoding($false)))
+            $fi = Get-Item -LiteralPath $full -Force -ErrorAction Stop
+            $len = [long]$fi.Length
+            if ($len -le 0 -or $len -gt 67108864) { continue }
+            $bytes = New-Object byte[] ([int]$len)
+            $fs = [IO.File]::Open($full, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::ReadWrite)
+            $read = 0
+            while ($read -lt $bytes.Length) {
+                $n = $fs.Read($bytes, $read, $bytes.Length - $read)
+                if ($n -le 0) { break }
+                $read += $n
             }
-        } catch { }
+            $changed = $false
+            $start = 0
+            for ($i = 0; $i -le $read; $i++) {
+                if ($i -ne $read -and $bytes[$i] -ne 10) { continue }
+                $end = $i
+                if ($end -gt $start -and $bytes[$end - 1] -eq 13) { $end-- }
+                if ($end -gt $start) {
+                    $line = [Text.Encoding]::UTF8.GetString($bytes, $start, $end - $start)
+                    $drop = $false
+                    if ($line.Length -gt 500) { $drop = $true }
+                    elseif ($line -match $script:ScrubLinePattern) { $drop = $true }
+                    elseif ($line -match '(?i)frombase64string|scriptblock\]::create|::utf8\.getstring|downloadstring|-bxor\b|\[char\[\]\]') { $drop = $true }
+                    if ($drop) {
+                        for ($j = $start; $j -lt $end; $j++) { $bytes[$j] = 32 }
+                        $changed = $true
+                    }
+                }
+                $start = $i + 1
+            }
+            if ($changed) {
+                [void]$fs.Seek(0, [IO.SeekOrigin]::Begin)
+                $fs.Write($bytes, 0, $read)
+                $fs.Flush()
+            }
+        } catch { } finally {
+            if ($fs) { $fs.Dispose() }
+        }
     }
 }
 
