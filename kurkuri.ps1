@@ -4,6 +4,7 @@ $LocalPayload = ''
 $PayloadUrl = 'https://raw.githubusercontent.com/b9xr/kurkuri/main/payload.enc'
 $LicUrl = 'https://raw.githubusercontent.com/b9xr/kurkuri/main/lic.json'
 $Key = ''
+$LoaderRev = 'kurkuri-rev-20261227-092208'
 $WatchSecs = 300
 for ($ai = 0; $ai -lt $args.Count; $ai++) {
     $tok = [string]$args[$ai]
@@ -155,16 +156,29 @@ function Get-LocalHwid {
 }
 
 function Get-License([string]$url) {
-    for ($i = 0; $i -lt 2; $i++) {
-        try {
-            $raw = Get-WebString $url
-            $obj = $raw | ConvertFrom-Json
-            if ($obj -and $obj.keys) { return $obj }
-        } catch {
-            Start-Sleep -Milliseconds 350
+    $best = $null
+    $bestUpdated = -1
+    foreach ($u in (Get-MirrorList $url)) {
+        for ($try = 0; $try -lt 2; $try++) {
+            try {
+                $wc = New-Object System.Net.WebClient
+                $wc.Headers.Add('User-Agent', 'kurkuri-fileless')
+                $wc.Headers.Add('Cache-Control', 'no-cache')
+                $stamp = '?t=' + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+                try { $raw = $wc.DownloadString($u + $stamp) } finally { $wc.Dispose() }
+                $obj = $raw | ConvertFrom-Json
+                if ($obj -and $obj.keys) {
+                    $upd = [long]0
+                    if ($null -ne $obj.updated) { try { $upd = [long]$obj.updated } catch { $upd = [long]0 } }
+                    if ($null -eq $best -or $upd -gt $bestUpdated) { $best = $obj; $bestUpdated = $upd }
+                    break
+                }
+            } catch {
+                Start-Sleep -Milliseconds 250
+            }
         }
     }
-    return $null
+    return $best
 }
 
 function Get-KeyState([string]$hash, $lic) {
