@@ -482,19 +482,40 @@ $script:ScrubWords = @('kurkuri', 'kurkuri_core', 'kurkuri_ui', 'mangos-slave', 
 $script:ScrubLinePattern = '(?i)kurkuri|mangos-slave|keyconsole|build_fileless|servyy\.pages\.dev|b9xr/kurkuri|jsdelivr\.net/gh/b9xr|statically\.io/gh/b9xr|github\.com/b9xr|raw\.githubusercontent\.com/[^\s]*kurkuri|(irm|iwr|Invoke-WebRequest|Invoke-RestMethod|Invoke-Expression)\b.*(https?://|\.Content)'
 
 function Remove-PsHistoryTraces {
-    $histFiles = @(
-        (Join-Path $env:APPDATA 'Microsoft\Windows\PowerShell\PSReadLine\ConsoleHost_history.txt'),
-        (Join-Path $env:APPDATA 'Microsoft\PowerShell\PSReadLine\ConsoleHost_history.txt')
+    $dirs = @(
+        (Join-Path $env:APPDATA 'Microsoft\Windows\PowerShell\PSReadLine'),
+        (Join-Path $env:APPDATA 'Microsoft\PowerShell\PSReadLine'),
+        (Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\PowerShell\PSReadLine'),
+        (Join-Path $env:LOCALAPPDATA 'Microsoft\PowerShell\PSReadLine')
     )
+    $extraFiles = @()
     try {
         $opt = Get-PSReadLineOption -ErrorAction Stop
-        if ($opt.HistorySavePath -and ($histFiles -notcontains $opt.HistorySavePath)) { $histFiles += $opt.HistorySavePath }
+        if ($opt.HistorySavePath) {
+            $extraFiles += [string]$opt.HistorySavePath
+            $od = Split-Path -Parent ([string]$opt.HistorySavePath)
+            if ($od -and ($dirs -notcontains $od)) {
+                $pn = [IO.Path]::GetFileName($od).ToLowerInvariant()
+                if ($pn -eq 'psreadline') { $dirs += $od }
+            }
+        }
     } catch { }
-    try {
-        $histFiles += @(Get-ChildItem -LiteralPath (Join-Path $env:APPDATA 'Microsoft\Windows\PowerShell\PSReadLine') -Filter '*.txt' -File -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
-    } catch { }
+    try { [Microsoft.PowerShell.PSConsoleReadLine]::ClearHistory() } catch { }
+    $left = @()
+    foreach ($d in $dirs) {
+        if (-not $d -or -not (Test-Path -LiteralPath $d)) { continue }
+        foreach ($h in @(Get-ChildItem -LiteralPath $d -File -Force -ErrorAction SilentlyContinue)) {
+            $hp = [string]$h.FullName
+            try { Remove-Item -LiteralPath $hp -Force -ErrorAction Stop } catch { $left += $hp }
+        }
+        try { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue } catch { }
+    }
+    foreach ($f in $extraFiles) {
+        if (-not $f -or -not (Test-Path -LiteralPath $f)) { continue }
+        try { Remove-Item -LiteralPath $f -Force -ErrorAction Stop } catch { $left += $f }
+    }
     $seen = @{}
-    foreach ($f in $histFiles) {
+    foreach ($f in $left) {
         if (-not $f) { continue }
         $full = [string]$f
         try { $full = [IO.Path]::GetFullPath($full) } catch { }
@@ -921,6 +942,8 @@ function Host-Main {
 }
 
 function Main-Launcher {
+    try { Set-PSReadLineOption -HistorySaveStyle SaveNothing -ErrorAction SilentlyContinue } catch { }
+    try { Clear-History -ErrorAction SilentlyContinue } catch { }
     try { Remove-PsHistoryTraces } catch { }
     if ($script:ScrubOnly) {
         Invoke-Scrub
