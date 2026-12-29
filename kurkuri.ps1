@@ -4,7 +4,7 @@ $LocalPayload = ''
 $PayloadUrl = 'https://raw.githubusercontent.com/b9xr/kurkuri/main/payload.enc'
 $LicUrl = 'https://raw.githubusercontent.com/b9xr/kurkuri/main/lic.json'
 $Key = ''
-$LoaderRev = 'kurkuri-rev-20261229-022616'
+$LoaderRev = 'kurkuri-rev-20261229-032550'
 $WatchSecs = 300
 for ($ai = 0; $ai -lt $args.Count; $ai++) {
     $tok = [string]$args[$ai]
@@ -532,11 +532,8 @@ namespace Kurkuri
                     long fn;
                     if ((val & 0x8000000000000000UL) != 0)
                     {
-                        string en = "#" + (val & 0xFFFF).ToString();
-                        long sp = StrPtr(hp, en);
                         long res = 0;
-                        bool ok = sp != 0 && RemoteCall(hp, getProcA, remoteMod, sp, 0, out res);
-                        if (sp != 0) VirtualFreeEx(hp, new IntPtr(sp), UIntPtr.Zero, MEM_RELEASE);
+                        bool ok = RemoteCall(hp, getProcA, remoteMod, (long)(val & 0xFFFF), 0, out res);
                         if (!ok || res == 0) return false;
                         fn = res;
                     }
@@ -1267,51 +1264,6 @@ function Start-RobloxInject([byte[]]$pe) {
     return $any
 }
 
-function Start-HostProcess {
-    $evName = 'Local\' + [Guid]::NewGuid().ToString('N')
-    $ev = $null
-    try {
-        $ev = New-Object Threading.EventWaitHandle($false, [Threading.EventResetMode]::ManualReset, $evName)
-        $bootUrls = (@(Get-MirrorList $script:ScriptUrl) -join ';')
-        $boot = @"
-`$env:Z1='1'
-`$env:Z2='$($script:KeyHash)'
-`$env:Z3='$LicUrl'
-`$env:Z4='$PayloadUrl'
-`$env:Z5='$WatchSecs'
-`$env:Z6='$evName'
-`$env:Z7='$bootUrls'
-`$env:Z8='$LocalPayload'
-`$c=`$null
-foreach (`$u in (`$env:Z7 -split ';')) {
-    if (`$c) { break }
-    for (`$k = 0; `$k -lt 2 -and -not `$c; `$k++) {
-        try {
-            `$r = iwr -useb (`$u + '?t=' + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) -TimeoutSec 20
-            `$c = `$r.Content
-        } catch { Start-Sleep -Milliseconds 300 }
-    }
-}
-if (`$c -is [byte[]]) { `$c=[Text.Encoding]::UTF8.GetString(`$c) }
-if (`$c) { iex `$c }
-"@
-        $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($boot))
-        $psi = New-Object Diagnostics.ProcessStartInfo
-        $psi.FileName = 'powershell.exe'
-        $psi.Arguments = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -EncodedCommand ' + $enc
-        $psi.UseShellExecute = $true
-        $psi.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
-        if (-not (Test-Admin) -and -not $NoElev) { $psi.Verb = 'runas' }
-        $proc = [Diagnostics.Process]::Start($psi)
-        if (-not $proc) { return $false }
-        return [bool]$ev.WaitOne(40000)
-    } catch {
-        return $false
-    } finally {
-        if ($ev) { try { $ev.Dispose() } catch { } }
-    }
-}
-
 function Read-LoginKey($lic) {
     if ($Key) {
         $script:KeyHash = Get-Sha256Hex $Key.Trim().ToUpperInvariant() 'x2'
@@ -1346,63 +1298,6 @@ function Read-LoginKey($lic) {
 function Fail([string]$m) {
     Write-Host ''
     Write-Err $m
-}
-
-function Host-Main {
-    try { $script:Hwid = Get-LocalHwid } catch { }
-    $keyHash = [string]$env:Z2
-    $licUrl = [string]$env:Z3
-    $payloadUrl = [string]$env:Z4
-    $eventName = [string]$env:Z6
-    $script:HostLocalPayload = [string]$env:Z8
-    $script:KeyHash = $keyHash
-    if ($licUrl) { $script:LicUrl = $licUrl }
-    $ws = 300
-    try { $ws = [int]$env:Z5 } catch { }
-    if ($ws -lt 30) { $ws = 30 }
-    $script:WatchSecs = $ws
-    foreach ($n in @('Z1', 'Z2', 'Z3', 'Z4', 'Z5', 'Z6', 'Z7', 'Z8')) {
-        try { Remove-Item -Path ("Env:\" + $n) -ErrorAction SilentlyContinue } catch { }
-    }
-    try { Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class _W{[DllImport("kernel32.dll")]public static extern IntPtr GetConsoleWindow();[DllImport("user32.dll")]public static extern bool ShowWindow(IntPtr h,int c);public static void H(){IntPtr h=GetConsoleWindow();if(h!=IntPtr.Zero)ShowWindow(h,0);}}' } catch { }
-    try { [_W]::H() } catch { }
-    Initialize-Shim
-    try {
-        $blob = Get-PayloadBytes $payloadUrl
-        $pe = $blob
-        if (-not (Test-PeMagic $blob)) { $pe = Decrypt-Payload $blob }
-        if (-not (Test-PeMagic $pe)) { return }
-        New-HostConfig $pe
-        $base = [Kurkuri.Core]::Map($pe)
-        if ($base -eq 0) { return }
-    } catch {
-        return
-    }
-    if ($eventName) {
-        try {
-            $ev = [Threading.EventWaitHandle]::OpenExisting($eventName)
-            [void]$ev.Set()
-            $ev.Dispose()
-        } catch { }
-    }
-    try { Invoke-Scrub } catch { }
-    $nextCheck = [DateTime]::UtcNow.AddSeconds($ws)
-    while ($true) {
-        Start-Sleep -Milliseconds 700
-        if ([DateTime]::UtcNow -ge $nextCheck) {
-            $nextCheck = [DateTime]::UtcNow.AddSeconds($ws)
-            $fresh = Get-License $licUrl
-            if ($null -ne $fresh) {
-                $st = Get-KeyState $keyHash $fresh
-                if ($st -ne 'ok') {
-                    try { Invoke-Scrub } catch { }
-                    try { Stop-Process -Id $PID -Force } catch { }
-                    [Environment]::Exit(1)
-                }
-            }
-            try { Invoke-Scrub } catch { }
-        }
-    }
 }
 
 function Invoke-BypassNoise {
@@ -1477,6 +1372,14 @@ function Main-Launcher {
         return
     }
 
+    try { Initialize-Shim } catch { }
+    $robloxUp = $false
+    try { $robloxUp = ([Kurkuri.Native]::RobloxPids().Length -gt 0) } catch { }
+    if (-not $robloxUp) {
+        Fail 'open roblox first - nothing is left running in the background'
+        return
+    }
+
     try {
         $script:Hwid = Get-LocalHwid
     } catch {
@@ -1498,7 +1401,6 @@ function Main-Launcher {
     $state = Get-KeyState $script:KeyHash $lic
     if ($state -ne 'ok') { Fail 'key is no longer valid'; return }
     Write-Host ((Paint '  [+] ' '7FA9EE') + (Paint 'welcome back' 'C2CEE6') + (Paint ("  hwid {0}" -f $script:Hwid.Substring(0, 16)) '4D72B9'))
-    try { Initialize-Shim } catch { }
 
     Write-Info 'injecting...'
     $ok = $false
@@ -1512,22 +1414,15 @@ function Main-Launcher {
         $cfgOk = $false
         try { New-HostConfig $pe; $cfgOk = $true } catch { $cfgOk = $false }
         if ($cfgOk) {
-            $robloxUp = $false
-            try { $robloxUp = ([Kurkuri.Native]::RobloxPids().Length -gt 0) } catch { }
             $desk = $false
             try { $desk = Start-DeskInject $pe } catch { $desk = $false }
             if ($desk) {
-                if ($robloxUp) {
-                    $ok = Wait-RobloxLive 9000
-                    if (-not $ok) { $ok = Start-RobloxInject $pe }
-                } else {
-                    $ok = $true
-                }
+                $ok = Wait-RobloxLive 9000
+                if (-not $ok) { $ok = Start-RobloxInject $pe }
             }
             if (-not $ok) { $ok = Start-RobloxInject $pe }
         }
     }
-    if (-not $ok) { $ok = Start-HostProcess }
     if (-not $ok) {
         Fail 'injection failed'
         return
@@ -1536,8 +1431,4 @@ function Main-Launcher {
     Clear-LauncherConsole
 }
 
-if ($env:Z1 -eq '1') {
-    Host-Main
-} else {
-    Main-Launcher
-}
+Main-Launcher
