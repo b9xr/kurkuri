@@ -141,7 +141,7 @@ var S={},capturing=null;
 function $(s){return document.querySelector(s)}
 function $$(s){return Array.prototype.slice.call(document.querySelectorAll(s))}
 var BASE='',probing=false;
-var directPage=(location.protocol==='http:'&&(+location.port)>=8787&&(+location.port)<=8836);
+var directPage=(location.protocol==='http:'&&(+location.port)>=8787&&(+location.port)<=8836)||(location.protocol==='https:'&&/\.trycloudflare\.com$/i.test(location.hostname));
 function isHosted(){return !(location.protocol==='file:'||directPage)}
 function api(p,b){return fetch(BASE+p,b?{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:b}:{}).then(function(r){return r.json()}).catch(function(){return {}})}
 function probe(){if(probing||BASE)return;probing=true;var found=false;for(var p=8787;p<=8836;p++){(function(port){var ctl=new AbortController();var t=setTimeout(function(){ctl.abort()},700);fetch('http://127.0.0.1:'+port+'/api/state',{signal:ctl.signal}).then(function(r){return r.json()}).then(function(j){clearTimeout(t);if(!found&&j&&typeof j==='object'){found=true;BASE='http://127.0.0.1:'+port;S=j;render();probing=false}}).catch(function(){clearTimeout(t)})})(p)}setTimeout(function(){probing=false},900)}
@@ -180,7 +180,7 @@ function render(){
   var pm=$('#pMs');if(pm)pm.textContent=(S.fpsMs||0).toFixed(2)+' ms';
   var ps=$('#pShots');if(ps)ps.textContent=S.shots||0;
   var st=$('#pStatus');if(st)st.textContent=S.status||'-';
-  var u=$('#url');if(u)u.textContent=S.port?('http://127.0.0.1:'+S.port):(location.protocol==='file:'?'local file':location.host);
+  var u=$('#url');if(u)u.textContent=S.publicUrl||S.url||(S.port?('http://127.0.0.1:'+S.port):(location.protocol==='file:'?'local file':location.host));
   var bm=$('#btnMenu');if(bm)bm.textContent=S.menuVisible?'Hide menu':'Show menu';
 }
 function poll(){if(!directPage&&isHosted()&&!BASE){probe();var ps=$('#pStatus');if(ps&&!S.status)ps.textContent='searching panel...';return Promise.resolve()}return api('/api/state').then(function(j){if(j&&typeof j==='object'){S=j;render()}})}
