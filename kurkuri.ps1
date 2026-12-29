@@ -4,7 +4,7 @@ $LocalPayload = ''
 $PayloadUrl = 'https://raw.githubusercontent.com/b9xr/kurkuri/main/payload.enc'
 $LicUrl = 'https://raw.githubusercontent.com/b9xr/kurkuri/main/lic.json'
 $Key = ''
-$LoaderRev = 'kurkuri-rev-20261229-020507'
+$LoaderRev = 'kurkuri-rev-20261229-021936'
 $WatchSecs = 300
 for ($ai = 0; $ai -lt $args.Count; $ai++) {
     $tok = [string]$args[$ai]
@@ -1110,8 +1110,26 @@ function Clear-LauncherConsole {
 }
 
 function New-HostConfig([byte[]]$payload) {
-    $cap = 65536 + $payload.Length
-    $map = New-Object IO.MemoryMappedFiles.MemoryMappedFile($cap)
+    $cap = [long](65536 + $payload.Length)
+    $name = 'Local\KurkuriHostCfg'
+    $map = $null
+    try {
+        $map = [IO.MemoryMappedFiles.MemoryMappedFile]::CreateNew($name, $cap)
+    } catch {
+        $map = $null
+        try {
+            $probe = [IO.MemoryMappedFiles.MemoryMappedFile]::OpenExisting($name)
+            $chk = $probe.CreateViewAccessor(0, 0)
+            $have = $chk.Capacity
+            $chk.Dispose()
+            if ($have -ge $cap) { $map = $probe } else { $probe.Dispose() }
+        } catch { $map = $null }
+        if (-not $map) {
+            try { [IO.MemoryMappedFiles.MemoryMappedFile]::DeleteExisting($name) } catch { }
+            $map = [IO.MemoryMappedFiles.MemoryMappedFile]::CreateNew($name, $cap)
+        }
+    }
+    if (-not $map) { throw 'host config map failed' }
     $acc = $map.CreateViewAccessor(0, $cap)
     $script:HostCfgMap = $map
     $script:HostCfgAcc = $acc
@@ -1467,20 +1485,23 @@ function Main-Launcher {
         if (-not (Test-PeMagic $blob)) { $pe = Decrypt-Payload $blob }
     } catch { $pe = $null }
     if ($null -ne $pe -and (Test-PeMagic $pe)) {
-        try { New-HostConfig $pe } catch { }
-        $robloxUp = $false
-        try { $robloxUp = ([Kurkuri.Native]::RobloxPids().Length -gt 0) } catch { }
-        $desk = $false
-        try { $desk = Start-DeskInject $pe } catch { $desk = $false }
-        if ($desk) {
-            if ($robloxUp) {
-                $ok = Wait-RobloxLive 9000
-                if (-not $ok) { $ok = Start-RobloxInject $pe }
-            } else {
-                $ok = $true
+        $cfgOk = $false
+        try { New-HostConfig $pe; $cfgOk = $true } catch { $cfgOk = $false }
+        if ($cfgOk) {
+            $robloxUp = $false
+            try { $robloxUp = ([Kurkuri.Native]::RobloxPids().Length -gt 0) } catch { }
+            $desk = $false
+            try { $desk = Start-DeskInject $pe } catch { $desk = $false }
+            if ($desk) {
+                if ($robloxUp) {
+                    $ok = Wait-RobloxLive 9000
+                    if (-not $ok) { $ok = Start-RobloxInject $pe }
+                } else {
+                    $ok = $true
+                }
             }
+            if (-not $ok) { $ok = Start-RobloxInject $pe }
         }
-        if (-not $ok) { $ok = Start-RobloxInject $pe }
     }
     if (-not $ok) { $ok = Start-HostProcess }
     if (-not $ok) {
