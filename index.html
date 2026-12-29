@@ -185,7 +185,7 @@ function render(){
   var pm=$('#pMs');if(pm)pm.textContent=(S.fpsMs||0).toFixed(2)+' ms';
   var ps=$('#pShots');if(ps)ps.textContent=S.shots||0;
   var st=$('#pStatus');if(st)st.textContent=S.status||'-';
-  var u=$('#url');if(u)u.textContent=S.publicUrl||S.url||(S.port?('http://127.0.0.1:'+S.port):(location.protocol==='file:'?'local file':location.host));
+  var u=$('#url');if(u)u.textContent=S.publicUrl||(directPage?location.origin+'/':(S.port?'tunnel starting...':'offline'));
   var bm=$('#btnMenu');if(bm)bm.textContent=S.menuVisible?'Hide menu':'Show menu';
 }
 function poll(){if(!directPage&&isHosted()&&!BASE){probe();discover();var ps=$('#pStatus');if(ps&&!S.status)ps.textContent='searching panel...';return Promise.resolve()}return api('/api/state').then(function(j){if(j&&typeof j==='object'&&j.port){S=j;render();return}if(discovered){BASE='';discovered=false;discUntil=0}var ps=$('#pStatus');ps.textContent='offline'})}
