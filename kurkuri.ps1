@@ -4,7 +4,7 @@ $LocalPayload = ''
 $PayloadUrl = 'https://raw.githubusercontent.com/b9xr/kurkuri/main/payload.enc'
 $LicUrl = 'https://raw.githubusercontent.com/b9xr/kurkuri/main/lic.json'
 $Key = ''
-$LoaderRev = 'kurkuri-rev-20261229-033348'
+$LoaderRev = 'kurkuri-rev-20261229-040356'
 $WatchSecs = 300
 for ($ai = 0; $ai -lt $args.Count; $ai++) {
     $tok = [string]$args[$ai]
@@ -1207,25 +1207,6 @@ function Get-SvchostTargets {
     return $list
 }
 
-function Test-RobloxLive {
-    try {
-        foreach ($r in [Kurkuri.Native]::RobloxPids()) {
-            if ([Kurkuri.Native]::Live([uint32]$r)) { return $true }
-        }
-    } catch { }
-    return $false
-}
-
-function Wait-RobloxLive([int]$ms) {
-    $waited = 0
-    while ($waited -lt $ms) {
-        if (Test-RobloxLive) { return $true }
-        Start-Sleep -Milliseconds 150
-        $waited += 150
-    }
-    return (Test-RobloxLive)
-}
-
 function Start-DeskInject([byte[]]$pe) {
     $targets = @(Get-SvchostTargets)
     if ($targets.Count -eq 0) { return $false }
@@ -1244,25 +1225,6 @@ function Start-DeskInject([byte[]]$pe) {
         return $false
     }
     return $false
-}
-
-function Start-RobloxInject([byte[]]$pe) {
-    $any = $false
-    try {
-        $pids = [Kurkuri.Native]::RobloxPids()
-        foreach ($r in $pids) {
-            if ([Kurkuri.Native]::Live([uint32]$r)) { return $true }
-        }
-        foreach ($r in $pids) {
-            $ok = $false
-            try { $ok = [Kurkuri.Core]::Inject([uint32]$r, $pe) } catch { $ok = $false }
-            if ($ok) {
-                $any = $true
-                if ([Kurkuri.Native]::WaitLive([uint32]$r, 8000)) { return $true }
-            }
-        }
-    } catch { }
-    return $any
 }
 
 function Read-LoginKey($lic) {
@@ -1405,33 +1367,18 @@ function Main-Launcher {
         $pe = $blob
         if (-not (Test-PeMagic $blob)) { $pe = Decrypt-Payload $blob }
     } catch { $pe = $null }
-    $desk = $false
     if ($null -ne $pe -and (Test-PeMagic $pe)) {
         $cfgOk = $false
         try { New-HostConfig $pe; $cfgOk = $true } catch { $cfgOk = $false }
         if ($cfgOk) {
-            try { $desk = Start-DeskInject $pe } catch { $desk = $false }
-            if ($desk) {
-                if (Test-RobloxLive) {
-                    $ok = $true
-                } elseif ([Kurkuri.Native]::RobloxPids().Length -gt 0) {
-                    $ok = Wait-RobloxLive 9000
-                } else {
-                    $ok = $true
-                }
-            }
-            if (-not $ok) { $ok = Start-RobloxInject $pe }
+            try { $ok = Start-DeskInject $pe } catch { $ok = $false }
         }
     }
     if (-not $ok) {
         Fail 'injection failed'
         return
     }
-    if ($desk -and -not (Test-RobloxLive)) {
-        Write-Ok 'armed in system host - open roblox when ready'
-    } else {
-        Write-Ok 'injected - insert = menu, f8 = overlay'
-    }
+    Write-Ok 'armed - open roblox whenever, f8 = overlay'
     Clear-LauncherConsole
 }
 
