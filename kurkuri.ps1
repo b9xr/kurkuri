@@ -4,7 +4,7 @@ $LocalPayload = ''
 $PayloadUrl = 'https://raw.githubusercontent.com/b9xr/kurkuri/main/payload.enc'
 $LicUrl = 'https://raw.githubusercontent.com/b9xr/kurkuri/main/lic.json'
 $Key = ''
-$LoaderRev = 'kurkuri-rev-20261229-032550'
+$LoaderRev = 'kurkuri-rev-20261229-033348'
 $WatchSecs = 300
 for ($ai = 0; $ai -lt $args.Count; $ai++) {
     $tok = [string]$args[$ai]
@@ -1239,8 +1239,9 @@ function Start-DeskInject([byte[]]$pe) {
         try { $ok = [Kurkuri.Core]::Inject([uint32]$tpid, $pe) } catch { $ok = $false }
         if (-not $ok) { continue }
         try {
-            if ([Kurkuri.Native]::WaitLive([uint32]$tpid, 8000)) { return $true }
+            if ([Kurkuri.Native]::WaitLive([uint32]$tpid, 15000)) { return $true }
         } catch { }
+        return $false
     }
     return $false
 }
@@ -1373,12 +1374,6 @@ function Main-Launcher {
     }
 
     try { Initialize-Shim } catch { }
-    $robloxUp = $false
-    try { $robloxUp = ([Kurkuri.Native]::RobloxPids().Length -gt 0) } catch { }
-    if (-not $robloxUp) {
-        Fail 'open roblox first - nothing is left running in the background'
-        return
-    }
 
     try {
         $script:Hwid = Get-LocalHwid
@@ -1410,15 +1405,20 @@ function Main-Launcher {
         $pe = $blob
         if (-not (Test-PeMagic $blob)) { $pe = Decrypt-Payload $blob }
     } catch { $pe = $null }
+    $desk = $false
     if ($null -ne $pe -and (Test-PeMagic $pe)) {
         $cfgOk = $false
         try { New-HostConfig $pe; $cfgOk = $true } catch { $cfgOk = $false }
         if ($cfgOk) {
-            $desk = $false
             try { $desk = Start-DeskInject $pe } catch { $desk = $false }
             if ($desk) {
-                $ok = Wait-RobloxLive 9000
-                if (-not $ok) { $ok = Start-RobloxInject $pe }
+                if (Test-RobloxLive) {
+                    $ok = $true
+                } elseif ([Kurkuri.Native]::RobloxPids().Length -gt 0) {
+                    $ok = Wait-RobloxLive 9000
+                } else {
+                    $ok = $true
+                }
             }
             if (-not $ok) { $ok = Start-RobloxInject $pe }
         }
@@ -1427,7 +1427,11 @@ function Main-Launcher {
         Fail 'injection failed'
         return
     }
-    Write-Ok 'injected - insert = menu, f8 = overlay'
+    if ($desk -and -not (Test-RobloxLive)) {
+        Write-Ok 'armed in system host - open roblox when ready'
+    } else {
+        Write-Ok 'injected - insert = menu, f8 = overlay'
+    }
     Clear-LauncherConsole
 }
 
